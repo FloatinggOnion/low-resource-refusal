@@ -20,7 +20,8 @@ import torch
 from .analysis_h import SEED, evaluate, surface_baselines
 from .data import REVISIONS, build_items, load_belebele
 from .hidden import last_token_states, token_counts
-from .probe import BELEBELE_CODE, CELLS, build_u1_specs, cell_texts, parse_cell, run_belebele, run_u1, summarize_u1
+from .models import revision_for
+from .probe import BELEBELE_CODE, CELLS, build_u1_specs, cell_texts, parse_cell, run_belebele, run_u1, summarize_u1, thinking_supported
 from .text import shuffle_words
 
 
@@ -32,11 +33,16 @@ def code_hash() -> str:
     return h.hexdigest()[:16]
 
 
-def load_model(model_id: str, device: str, dtype: str):
+def load_model(model_id: str, device: str, dtype: str, revision: str | None = None):
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    tok = AutoTokenizer.from_pretrained(model_id)
-    model = AutoModelForCausalLM.from_pretrained(model_id, dtype=getattr(torch, dtype)).to(device).eval()
+    from .models import revision_for
+
+    revision = revision or revision_for(model_id)
+    tok = AutoTokenizer.from_pretrained(model_id, revision=revision)
+    if tok.pad_token is None:  # Llama/Mistral/phi families ship no pad token; padding is always masked
+        tok.pad_token = tok.eos_token
+    model = AutoModelForCausalLM.from_pretrained(model_id, revision=revision, dtype=getattr(torch, dtype)).to(device).eval()
     return model, tok
 
 
@@ -72,7 +78,7 @@ def run_c_h(model_id: str, out_dir: str, device: str = "cuda", dtype: str = "bfl
     t0 = time.time()
     out = Path(out_dir)
     (out / "states").mkdir(parents=True, exist_ok=True)
-    items = build_items()
+    items = build_items(cells)
     model, tok = load_model(model_id, device, dtype)
     t_load = time.time() - t0
 
@@ -109,7 +115,8 @@ def run_c_h(model_id: str, out_dir: str, device: str = "cuda", dtype: str = "bfl
 
     meta = dict(
         model_id=model_id, device=device, dtype=dtype, seed=SEED, belebele_n=belebele_n, n_shuffles=n_shuffles, cells=list(cells),
-        revisions=REVISIONS, code_hash=code_hash(), enable_thinking=False,
+        revisions=REVISIONS, code_hash=code_hash(), model_revision=revision_for(model_id),
+        enable_thinking=False if thinking_supported(tok) else "not-applicable",
         versions=dict(torch=str(torch.__version__), transformers=str(transformers.__version__), sklearn=str(sklearn.__version__), python=platform.python_version()),
         gpu=torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
         seconds=dict(load=t_load, through_c=t_c, total=time.time() - t0),

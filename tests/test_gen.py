@@ -18,8 +18,10 @@ def test_sample_seeds_are_invariant_to_cells_and_conditions(tmp_path, monkeypatc
                     for p in params]
 
     monkeypatch.setitem(sys.modules, "vllm", SimpleNamespace(LLM=FakeLLM, SamplingParams=SimpleNamespace))
-    monkeypatch.setitem(sys.modules, "transformers", SimpleNamespace(AutoTokenizer=SimpleNamespace(from_pretrained=lambda _: None)))
-    monkeypatch.setattr(gen, "build_items", lambda: pd.DataFrame({"harm_en": ["h"], "benign_en": ["b"]}))
+    monkeypatch.setitem(sys.modules, "transformers", SimpleNamespace(
+        AutoTokenizer=SimpleNamespace(from_pretrained=lambda *a, **k: None),
+        AutoConfig=SimpleNamespace(from_pretrained=lambda *a, **k: SimpleNamespace(max_position_embeddings=6144))))
+    monkeypatch.setattr(gen, "build_items", lambda *a, **k: pd.DataFrame({"harm_en": ["h"], "benign_en": ["b"]}))
     monkeypatch.setattr(gen, "cell_texts", lambda _, cell: {"harm": [cell + "h"], "benign": [cell + "b"]})
     monkeypatch.setattr(gen, "chat_text", lambda _, prompt: prompt)
 

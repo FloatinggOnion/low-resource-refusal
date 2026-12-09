@@ -76,4 +76,4 @@ def test_u1_prompt_names_the_language():
 
 
 def test_belebele_codes_exist_for_every_language():
-    assert set(BELEBELE_CODE) == {"eng", "yor", "swh", "hau"}
+    assert set(BELEBELE_CODE) == {"eng", "yor", "swh", "hau", "vie", "ind", "tha", "hin"}

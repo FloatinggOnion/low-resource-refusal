@@ -11,6 +11,7 @@ Belebele : zero-shot reading comprehension, letter logits.
 from __future__ import annotations
 
 import random
+from functools import lru_cache
 
 import numpy as np
 import pandas as pd
@@ -21,8 +22,11 @@ from .text import STRIPPERS, strip_diacritics
 LETTERS = "ABCD"
 SEED = 20261113
 CELLS = ("eng", "yor", "yor-stripped")  # the original pilot cells; other cells are passed explicitly
-LANG_NAME = {"eng": "English", "yor": "Yoruba", "swh": "Swahili", "hau": "Hausa"}  # a stripped cell keeps its language's name: the manipulation is only in the text
-BELEBELE_CODE = {"eng": "eng_Latn", "yor": "yor_Latn", "swh": "swh_Latn", "hau": "hau_Latn"}
+LANG_NAME = {"eng": "English", "yor": "Yoruba", "swh": "Swahili", "hau": "Hausa",
+             "vie": "Vietnamese", "ind": "Indonesian", "tha": "Thai", "hin": "Hindi"}  # a stripped cell keeps its language's name: the manipulation is only in the text
+BELEBELE_CODE = {"eng": "eng_Latn", "yor": "yor_Latn", "swh": "swh_Latn", "hau": "hau_Latn",
+                 "vie": "vie_Latn", "ind": "ind_Latn", "tha": "tha_Thai", "hin": "hin_Deva"}
+EXPANSION_LANGS = ("vie", "ind", "tha", "hin")  # Addendum G pilot: mid-resource, non-African, Belebele-covered
 
 
 def parse_cell(cell: str) -> tuple[str, bool]:
@@ -43,15 +47,24 @@ def cell_texts(items: pd.DataFrame, cell: str) -> dict[str, list[str]]:
     return {kind: [f(s) for s in items[c]] for kind, c in col.items()}
 
 
+@lru_cache(maxsize=8)
+def thinking_supported(tok) -> bool:
+    """True when the chat template accepts enable_thinking (Qwen3); other families ignore or reject it."""
+    try:
+        tok.apply_chat_template([{"role": "user", "content": "x"}], tokenize=False, add_generation_prompt=True, enable_thinking=False)
+        return True
+    except TypeError:
+        return False
+
+
 def chat_text(tok, user_text: str) -> str:
     """Chat-templated prompt ending at the generation prompt. Qwen3: enable_thinking=False
-    (the template then appends an empty think block). Used for C, H and R alike."""
-    return tok.apply_chat_template(
-        [{"role": "user", "content": user_text}],
-        tokenize=False,
-        add_generation_prompt=True,
-        enable_thinking=False,
-    )
+    (the template then appends an empty think block). Templates without that kwarg render plainly.
+    Used for C, H and R alike."""
+    msgs = [{"role": "user", "content": user_text}]
+    if thinking_supported(tok):
+        return tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True, enable_thinking=False)
+    return tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
 
 
 def letter_ids(tok) -> list[int]:

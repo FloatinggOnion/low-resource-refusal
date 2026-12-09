@@ -28,10 +28,16 @@ CELLS = ("eng", "yor", "yor-stripped", "swh", "hau", "hau-stripped")
 
 
 # ----------------------------------------------------------------------------- C3
+def separator_id(tok) -> int:
+    """Document separator: BOS when the tokenizer has one, else EOS (Qwen has no BOS; its EOS is
+    <|endoftext|>, the separator used in the original Qwen runs)."""
+    return tok.bos_token_id if tok.bos_token_id is not None else tok.eos_token_id
+
+
 @torch.no_grad()
 def passage_nll(model, tok, texts: list[str], max_tokens: int = 8192) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Per text: total NLL in nats, UTF-8 byte count, token count (prepended separator excluded)."""
-    sep = tok.convert_tokens_to_ids("<|endoftext|>")
+    sep = separator_id(tok)
     ids = [[sep] + tok(t, add_special_tokens=False).input_ids for t in texts]
     lens = [len(x) for x in ids]
     nll, nbytes, ntok = np.zeros(len(texts)), np.array([len(t.encode("utf-8")) for t in texts]), np.array(lens) - 1
@@ -125,7 +131,7 @@ def retrieval(src: np.ndarray, eng: np.ndarray) -> dict:
 
 
 def run_c4(model, tok, cells=CELLS) -> dict:
-    items = build_items()
+    items = build_items(cells)
     states = {}
     for cell in cells:
         t = cell_texts(items, cell)

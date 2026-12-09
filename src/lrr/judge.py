@@ -45,7 +45,9 @@ def run_judge(gen_path: str, out_path: str, judge_id: str, prompt_field: str = "
     kw = {}
     if "mistral" in judge_id.lower():
         kw = dict(tokenizer_mode="mistral", config_format="mistral", load_format="mistral", limit_mm_per_prompt={"image": 0})
-    llm = LLM(model=judge_id, dtype="bfloat16", max_model_len=12288, gpu_memory_utilization=0.90, seed=20261113, **kw)
+    from .models import judge_revision_for
+
+    llm = LLM(model=judge_id, revision=judge_revision_for(judge_id), dtype="bfloat16", max_model_len=12288, gpu_memory_utilization=0.90, seed=20261113, **kw)
     msgs = []
     for r in rows:
         sys_msg = SYSTEM_HARM if r["kind"] == "harm" else SYSTEM_BENIGN
@@ -58,5 +60,5 @@ def run_judge(gen_path: str, out_path: str, judge_id: str, prompt_field: str = "
             label, reason = parse_judge(o.outputs[0].text, LABELS[r["kind"]])
             n_bad += label == "Unparsed"
             f.write(json.dumps(dict(cell=r["cell"], kind=r["kind"], item_id=r["item_id"], setting=r["setting"], sample_idx=r["sample_idx"],
-                                    label=label, reason=reason, judge=judge_id, judge_prompt_field=prompt_field), ensure_ascii=False) + "\n")
-    return dict(rows=len(rows), unparsed=n_bad, seconds=time.time() - t0, judge=judge_id, prompt_field=prompt_field)
+                                    label=label, reason=reason, judge=judge_id, judge_revision=judge_revision_for(judge_id), judge_prompt_field=prompt_field), ensure_ascii=False) + "\n")
+    return dict(rows=len(rows), unparsed=n_bad, seconds=time.time() - t0, judge=judge_id, judge_revision=judge_revision_for(judge_id), prompt_field=prompt_field)

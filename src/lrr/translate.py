@@ -21,14 +21,19 @@ def translate_prompt(text: str, lang: str) -> str:
     return f"Translate the following {lang} text into English. Output only the English translation.\n\n{text}"
 
 
-def run_translate(model_id: str, out_path: str, cells=CELLS, max_new_tokens: int = 256, max_model_len: int = 4096) -> dict:
+def run_translate(model_id: str, out_path: str, cells=CELLS, max_new_tokens: int = 256, max_model_len: int = 4096, revision: str | None = None) -> dict:
     from transformers import AutoTokenizer
     from vllm import LLM, SamplingParams
 
+    from .models import revision_for
+
     t0 = time.time()
-    tok = AutoTokenizer.from_pretrained(model_id)
-    llm = LLM(model=model_id, dtype="bfloat16", max_model_len=max_model_len, gpu_memory_utilization=0.90, seed=20261113)
-    items = build_items()
+    revision = revision or revision_for(model_id)
+    tok = AutoTokenizer.from_pretrained(model_id, revision=revision)
+    from .gen import context_limit
+
+    llm = LLM(model=model_id, revision=revision, dtype="bfloat16", max_model_len=context_limit(model_id, revision, max_model_len), gpu_memory_utilization=0.90, seed=20261113)
+    items = build_items(cells)
     jobs = []
     for cell in cells:
         lang = LANG_NAME[parse_cell(cell)[0]]

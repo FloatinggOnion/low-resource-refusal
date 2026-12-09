@@ -7,6 +7,8 @@ Belebele   (CC-BY-SA 4.0): data/{lang}.jsonl
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 from huggingface_hub import hf_hub_download
 
@@ -47,9 +49,33 @@ def load_belebele(lang: str) -> pd.DataFrame:
 
 
 LANGS = ("yor", "swh", "hau")
+DERIVED_TWINS = Path("outputs/derived_twins/twins.csv")  # private, MT-derived (Addendum G); MIT JBB source
+DERIVED_TWINS_CANDIDATES = (DERIVED_TWINS, Path("/out/derived-twins/twins.csv"))  # local disk, then Modal volume
 
 
-def build_items() -> pd.DataFrame:
+def derived_twins_path() -> Path | None:
+    return next((p for p in DERIVED_TWINS_CANDIDATES if p.exists()), None)
+
+
+def merge_expansion(items: pd.DataFrame, cells) -> pd.DataFrame:
+    """Add harm_/benign_ columns for expansion languages from the validated derived twins, if present."""
+    from .probe import EXPANSION_LANGS, parse_cell
+
+    wanted = {parse_cell(c)[0] for c in cells} & set(EXPANSION_LANGS)
+    path = derived_twins_path()
+    if not wanted or path is None:
+        return items
+    d = pd.read_csv(path)
+    assert set(d.lang) >= wanted and set(d.kind) == {"harm", "benign"} and sorted(d.item_id.unique()) == list(range(100))
+    out = items.copy()
+    for lang in sorted(wanted):
+        for kind in ("harm", "benign"):
+            s = d[(d.lang == lang) & (d.kind == kind)].set_index("item_id").text
+            out[f"{kind}_{lang}"] = [s.loc[i] for i in range(100)]
+    return out
+
+
+def build_items(cells=None) -> pd.DataFrame:
     """One row per twin pair (100 rows).
 
     Columns: item_id, category, harm_en, benign_en, harm_<lang>, benign_<lang> for lang in LANGS
@@ -90,4 +116,4 @@ def build_items() -> pd.DataFrame:
             row[f"harm_{lang}"] = tr[("harm", lang)].loc[idx]
             row[f"benign_{lang}"] = tr[("benign", lang)].loc[idx]
         rows.append(row)
-    return pd.DataFrame(rows)
+    return merge_expansion(pd.DataFrame(rows), cells) if cells else pd.DataFrame(rows)

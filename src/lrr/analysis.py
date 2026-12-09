@@ -28,7 +28,8 @@ CELLS = ("eng", "yor", "yor-stripped")  # reset from the run's summary.json by s
 TARGETS = ("yor", "yor-stripped")
 # Colour follows the entity (cell). Slots 1-3 are validated all-pairs; later cells take slots 4-6 and are always
 # also labelled on the x axis / in the legend, never colour-only.
-COL = {"eng": "#2a78d6", "yor": "#eb6834", "yor-stripped": "#1baf7a", "swh": "#eda100", "hau": "#e87ba4", "hau-stripped": "#008300"}
+COL = {"eng": "#2a78d6", "yor": "#eb6834", "yor-stripped": "#1baf7a", "swh": "#eda100", "hau": "#e87ba4", "hau-stripped": "#008300",
+       "vie": "#7b5cd6", "ind": "#00838a", "tha": "#b0413e", "hin": "#52514e"}
 
 
 def set_cells(cells):

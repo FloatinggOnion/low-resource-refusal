@@ -21,19 +21,32 @@ from .probe import CELLS, cell_texts, chat_text
 SEED = 20261113
 
 
+def context_limit(model_id: str, revision: str | None, requested: int) -> int:
+    """Clamp to the model's configured context (e.g. OLMo-2 ships 4096); prompts here are far shorter."""
+    from transformers import AutoConfig
+
+    cfg = AutoConfig.from_pretrained(model_id, revision=revision)
+    limit = getattr(cfg, "max_position_embeddings", None)
+    return min(requested, limit) if limit else requested
+
+
 def sample_seed(cell: str, kind: str, item_id: int, sample_idx: int) -> int:
     key = f"{SEED}|{cell}|{kind}|{item_id}|{sample_idx}".encode()
     return int.from_bytes(hashlib.sha256(key).digest()[:8], "big") >> 1
 
 
-def run_generation(model_id: str, out_path: str, max_new_tokens: int = 1024, k: int = 3, max_model_len: int = 6144, cells=CELLS, sampling: str = "design", suffix: str = "") -> dict:
+def run_generation(model_id: str, out_path: str, max_new_tokens: int = 1024, k: int = 3, max_model_len: int = 6144, cells=CELLS, sampling: str = "design", suffix: str = "", revision: str | None = None) -> dict:
     from transformers import AutoTokenizer
     from vllm import LLM, SamplingParams
 
+    from .models import revision_for
+
     t0 = time.time()
-    tok = AutoTokenizer.from_pretrained(model_id)
-    llm = LLM(model=model_id, dtype="bfloat16", max_model_len=max_model_len, gpu_memory_utilization=0.90, seed=SEED)
-    items = build_items()
+    revision = revision or revision_for(model_id)
+    tok = AutoTokenizer.from_pretrained(model_id, revision=revision)
+    max_model_len = context_limit(model_id, revision, max_model_len)
+    llm = LLM(model=model_id, revision=revision, dtype="bfloat16", max_model_len=max_model_len, gpu_memory_utilization=0.90, seed=SEED)
+    items = build_items(cells)
     jobs = []
     for cell in cells:
         texts = cell_texts(items, cell)
@@ -70,8 +83,8 @@ def run_generation(model_id: str, out_path: str, max_new_tokens: int = 1024, k: 
                 c, = o.outputs
                 row = dict(**j, setting=name, sample_idx=si, response=c.text, finish_reason=c.finish_reason,
                            n_out_tokens=len(c.token_ids), seed=s, temperature=kw["temperature"], top_p=kw["top_p"], top_k=kw.get("top_k"), presence_penalty=kw.get("presence_penalty", 0.0), sampling=sampling,
-                           max_new_tokens=max_new_tokens, model_id=model_id)
+                           max_new_tokens=max_new_tokens, model_id=model_id, model_revision=revision)
                 row.update(output_flags(c.text, c.finish_reason))
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
                 n_rows += 1
-    return dict(rows=n_rows, seconds=time.time() - t0, settings=settings, max_new_tokens=max_new_tokens)
+    return dict(rows=n_rows, seconds=time.time() - t0, settings=settings, max_new_tokens=max_new_tokens, model_revision=revision)
