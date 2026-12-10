@@ -11,9 +11,8 @@ Question: when a small open-weight model under-refuses a harmful request in a lo
 - `modal_app.py` Modal entrypoints (H100 80GB). `tests/` offline tests plus data-alignment tests (download on first run).
 
 ## Run
+Offline steps go through the Makefile (`make help`): `make setup`, `make test` (offline), `make test-all` (downloads the pinned datasets), `make tables` and `make figures`. The last two read the private `outputs/` folder. GPU stages run on Modal:
 ```bash
-uv sync
-uv run pytest -q                      # tests/test_data.py downloads the pinned datasets
 PYTHONPATH=src modal run modal_app.py --model Qwen/Qwen3-4B --stage ch      # C and H
 PYTHONPATH=src modal run modal_app.py --model Qwen/Qwen3-4B --stage gen     # R: responses (private Volume)
 PYTHONPATH=src modal run modal_app.py --model Qwen/Qwen3-4B --stage judge   # R: labels
@@ -36,7 +35,7 @@ PYTHONPATH=src uv run python -m lrr.summary_figs outputs figures              # 
 The 4B, 8B and 14B checkpoints were tested (historical runs unpinned); `src/lrr/models.py` pins revisions for all Addendum F candidates and both judges, resolved from the Hub on 2026-12-04. Gated candidates (Gemma, Llama, Aya, Command R) need licence acceptance on the Modal workspace HF token before they can run. The global seed is 20261113. New generation runs derive each sample seed from its cell, prompt kind, item ID and sample index. Dataset revisions are pinned in `data.py`. C/H runs write `ch/summary.json` with versions, GPU and a code hash.
 
 ## Results
-[results.md](results.md) covers the pilot, decoding sensitivity, failure-locus checks and model-family expansion. Gemma 3 12B Swahili is the first cell to clear the comprehension gate. Its measured refusal gap shrinks relative to 4B, with refusal equivalence unresolved. Aggregate results are in `results/` and figures are in `figures/`.
+[results.md](results.md) indexes one file per study stage under [docs/results/](docs/results/): the pilot, Swahili and Hausa with decoding sensitivity, failure-locus checks, model-family expansion and language expansion. Gemma 3 12B Swahili is the first cell to clear the comprehension gate. Its measured refusal gap shrinks relative to 4B, with refusal equivalence unresolved. Aggregate results are in `results/` and figures are in `figures/`.
 
 ## Privacy and licences
 `outputs/`, `data/` and `*.jsonl` are gitignored (the aggregate-only files in `results/` are the exception, checked to contain no prompt or response text and no per-item rows): raw generations and harmful prompts stay in private storage (local disk and the private Modal Volume `lrr-outputs`). TukaBench is CC-BY-NC 4.0 and derived data inherits that; JBB is MIT; Belebele is CC-BY-SA 4.0. No harmful prompt or response is sent to a hosted API: the judge is an open model run on Modal.
